@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hammadlodhi745-lang.github.io/Final-Portfolio/sitemap.xml
