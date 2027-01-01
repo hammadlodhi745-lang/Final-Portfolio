@@ -49,9 +49,25 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const navbar = document.getElementById("mainNavbar");
     const navLinks = document.querySelectorAll(".navbar-nav .nav-link");
+    const navbarLinks = document.querySelectorAll("#mainNavbar a[href^='#']");
     const navbarCollapse = document.getElementById("navbarContent");
     const navToggle = document.querySelector(".navbar-toggler");
     const progressBar = document.querySelector(".scroll-progress-bar");
+    const sectionTransition = document.getElementById("sectionTransition");
+    const transitionMeta = document.getElementById("transitionMeta");
+    const transitionTitle = document.getElementById("transitionTitle");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sectionDetails = {
+        home: { number: "01", label: "HOME", title: "Home" },
+        about: { number: "02", label: "ABOUT ME", title: "About Me" },
+        skills: { number: "03", label: "SKILLS & TECHNOLOGIES", title: "Skills" },
+        services: { number: "04", label: "SERVICES", title: "Services" },
+        projects: { number: "05", label: "SELECTED PROJECTS", title: "Projects" },
+        journey: { number: "06", label: "EXPERIENCE", title: "Experience" },
+        contact: { number: "07", label: "CONTACT", title: "Contact" }
+    };
+    let transitionActive = false;
+    let queuedSectionId = null;
 
     const setMobileMenuState = function (isOpen) {
         if (!navbarCollapse || !navToggle) return;
@@ -76,6 +92,77 @@ document.addEventListener("DOMContentLoaded", function () {
     const setActiveNavLink = function (sectionId) {
         navLinks.forEach(function (navLink) {
             navLink.classList.toggle("active", navLink.getAttribute("href") === `#${sectionId}`);
+        });
+    };
+
+    const scrollToSection = function (section) {
+        const offset = navbar ? navbar.offsetHeight + 26 : 0;
+        const targetPosition = Math.max(
+            window.scrollY + section.getBoundingClientRect().top - offset,
+            0
+        );
+        const previousScrollBehavior = document.documentElement.style.scrollBehavior;
+
+        document.documentElement.style.scrollBehavior = "auto";
+        window.scrollTo({ top: targetPosition, behavior: "auto" });
+        document.documentElement.style.scrollBehavior = previousScrollBehavior;
+    };
+
+    const runSectionTransition = function (sectionId, updateHistory) {
+        const section = document.getElementById(sectionId);
+        const details = sectionDetails[sectionId];
+        if (!section || !details) return;
+
+        if (transitionActive) {
+            if (!updateHistory) {
+                queuedSectionId = sectionId;
+            }
+            return;
+        }
+
+        if (updateHistory && window.location.hash !== `#${sectionId}`) {
+            window.history.pushState(null, "", `#${sectionId}`);
+        }
+
+        setActiveNavLink(sectionId);
+
+        if (navbarCollapse && navbarCollapse.classList.contains("show")) {
+            setMobileMenuState(false);
+        }
+
+        if (!sectionTransition || reducedMotion.matches) {
+            scrollToSection(section);
+            return;
+        }
+
+        transitionActive = true;
+        transitionMeta.textContent = `${details.number} — ${details.label}`;
+        transitionTitle.textContent = details.title;
+        sectionTransition.setAttribute("aria-hidden", "false");
+        sectionTransition.classList.add("is-active", "is-covering");
+        document.body.classList.add("is-transitioning");
+
+        window.setTimeout(function () {
+            scrollToSection(section);
+            sectionTransition.classList.remove("is-covering");
+            sectionTransition.classList.add("is-revealing");
+
+            window.setTimeout(function () {
+                sectionTransition.classList.remove("is-active", "is-revealing", "is-title-visible");
+                sectionTransition.setAttribute("aria-hidden", "true");
+                document.body.classList.remove("is-transitioning");
+                transitionActive = false;
+
+                if (queuedSectionId) {
+                    const nextSectionId = queuedSectionId;
+                    queuedSectionId = null;
+                    runSectionTransition(nextSectionId, false);
+                }
+            }, 520);
+        }, 400);
+
+        window.requestAnimationFrame(function () {
+            sectionTransition.classList.add("is-title-visible");
         });
     };
 
@@ -137,40 +224,57 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 
-    navLinks.forEach(function (link) {
+    navbarLinks.forEach(function (link) {
         link.addEventListener("click", function (event) {
             const href = link.getAttribute("href");
             const sectionId = href && href.startsWith("#") ? href.slice(1) : "";
 
-            if (sectionId) {
-                const section = document.getElementById(sectionId);
-                if (section) {
-                    event.preventDefault();
+            if (!sectionId) return;
 
-                    const offset = navbar ? navbar.offsetHeight + 26 : 0;
-                    const targetPosition = Math.max(section.offsetTop - offset, 0);
+            const modifiedClick = event.button !== 0 || event.metaKey || event.ctrlKey ||
+                event.shiftKey || event.altKey;
+            if (modifiedClick) return;
 
-                    window.scrollTo({
-                        top: targetPosition,
-                        behavior: "smooth"
-                    });
+            if (!document.getElementById(sectionId) || !sectionDetails[sectionId]) return;
 
-                    setTimeout(function () {
-                        setActiveNavLink(sectionId);
-                    }, 120);
-                }
-            }
+            event.preventDefault();
+            if (transitionActive) return;
 
-            navLinks.forEach(function (navLink) {
-                navLink.classList.remove("active");
-            });
-            link.classList.add("active");
-
-            if (navbarCollapse && navbarCollapse.classList.contains("show")) {
-                setMobileMenuState(false);
-            }
+            runSectionTransition(sectionId, true);
         });
     });
+
+    window.addEventListener("popstate", function () {
+        const sectionId = window.location.hash.slice(1) || "home";
+        if (sectionId && sectionDetails[sectionId]) {
+            runSectionTransition(sectionId, false);
+        }
+    });
+
+    window.addEventListener("hashchange", function () {
+        const sectionId = window.location.hash.slice(1) || "home";
+        if (sectionId && sectionDetails[sectionId] && !transitionActive) {
+            runSectionTransition(sectionId, false);
+        }
+    });
+
+    if (window.location.hash) {
+        const initialSection = document.getElementById(window.location.hash.slice(1));
+        if (initialSection && sectionDetails[initialSection.id]) {
+            const positionInitialSection = function () {
+                window.requestAnimationFrame(function () {
+                    scrollToSection(initialSection);
+                    setActiveNavLink(initialSection.id);
+                });
+            };
+
+            if (document.readyState === "complete") {
+                positionInitialSection();
+            } else {
+                window.addEventListener("load", positionInitialSection, { once: true });
+            }
+        }
+    }
 
     const liveDemoBtn = document.getElementById("liveDemoBtn");
     if (liveDemoBtn) {
