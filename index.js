@@ -95,12 +95,44 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     };
 
-    const scrollToSection = function (section) {
+    const scrollToSection = function (section, behavior) {
         const offset = navbar ? navbar.offsetHeight + 26 : 0;
         const targetPosition = Math.max(
             window.scrollY + section.getBoundingClientRect().top - offset,
             0
         );
+
+        if (behavior === "smooth") {
+            const startPosition = window.scrollY;
+            const distance = targetPosition - startPosition;
+            const startTime = window.performance.now();
+            const scrollDuration = 500;
+
+            const previousScrollBehavior = document.documentElement.style.scrollBehavior;
+            document.documentElement.style.scrollBehavior = "auto";
+
+            const animateScroll = function (timestamp) {
+                const progress = Math.min((timestamp - startTime) / scrollDuration, 1);
+                const easedProgress = progress < 0.5
+                    ? 4 * progress * progress * progress
+                    : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+
+                window.scrollTo({
+                    top: startPosition + distance * easedProgress,
+                    behavior: "auto"
+                });
+
+                if (progress < 1) {
+                    window.requestAnimationFrame(animateScroll);
+                } else {
+                    document.documentElement.style.scrollBehavior = previousScrollBehavior;
+                }
+            };
+
+            window.requestAnimationFrame(animateScroll);
+            return;
+        }
+
         const previousScrollBehavior = document.documentElement.style.scrollBehavior;
 
         document.documentElement.style.scrollBehavior = "auto";
@@ -143,7 +175,7 @@ document.addEventListener("DOMContentLoaded", function () {
         document.body.classList.add("is-transitioning");
 
         window.setTimeout(function () {
-            scrollToSection(section);
+            scrollToSection(section, "smooth");
             sectionTransition.classList.remove("is-covering");
             sectionTransition.classList.add("is-revealing");
 
